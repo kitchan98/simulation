@@ -1,7 +1,24 @@
 export class AnimalBehaviors {
-    static updateDeer(deer, deltaTime, animals, getTerrainHeight) {
+    static updateDeer(deer, deltaTime, animals, getTerrainHeight, terrain, waterEffects) {
         const data = deer.userData;
         data.stateTimer += deltaTime;
+        
+        // Check if deer is in water
+        const lakeInfo = terrain ? terrain.isInLake(deer.position.x, deer.position.z) : { inLake: false };
+        const wasInWater = data.inWater || false;
+        data.inWater = lakeInfo.inLake;
+        
+        // Create splash when entering water
+        if (!wasInWater && data.inWater && waterEffects) {
+            waterEffects.createSplash(deer.position.x, lakeInfo.waterLevel, deer.position.z, 0.8);
+        }
+        
+        // Deer avoid water - turn away if approaching
+        if (data.inWater) {
+            data.direction += Math.PI; // Turn around immediately
+            data.speed = 0.15; // Move quickly away
+            data.state = 'alert';
+        }
         
         const threats = animals.filter(a => 
             (a.userData.type === 'wolf' || a.userData.type === 'bear') &&
@@ -71,8 +88,22 @@ export class AnimalBehaviors {
         deer.position.y = getTerrainHeight(deer.position.x, deer.position.z) + 2.6;
     }
 
-    static updateRabbit(rabbit, deltaTime, animals, getTerrainHeight) {
+    static updateRabbit(rabbit, deltaTime, animals, getTerrainHeight, terrain, waterEffects) {
         const data = rabbit.userData;
+        
+        // Check water interaction
+        const lakeInfo = terrain ? terrain.isInLake(rabbit.position.x, rabbit.position.z) : { inLake: false };
+        if (lakeInfo.inLake) {
+            // Rabbits panic in water
+            data.state = 'hopping';
+            data.alertLevel = 1;
+            data.direction += Math.PI + (Math.random() - 0.5);
+            data.hopPhase = 0;
+            
+            if (waterEffects && Math.random() < 0.1) {
+                waterEffects.createSplash(rabbit.position.x, lakeInfo.waterLevel, rabbit.position.z, 0.3);
+            }
+        }
         
         const foxes = animals.filter(a => 
             a.userData.type === 'fox' &&
@@ -142,8 +173,19 @@ export class AnimalBehaviors {
         }
     }
 
-    static updateFox(fox, deltaTime, animals, getTerrainHeight) {
+    static updateFox(fox, deltaTime, animals, getTerrainHeight, terrain, waterEffects) {
         const data = fox.userData;
+        
+        // Foxes avoid deep water but can wade
+        const lakeInfo = terrain ? terrain.isInLake(fox.position.x, fox.position.z) : { inLake: false };
+        if (lakeInfo.inLake) {
+            data.speed = 0.06; // Slower in water
+            data.state = 'prowling';
+            
+            if (waterEffects && Math.random() < 0.05) {
+                waterEffects.createRipple(fox.position.x, lakeInfo.waterLevel, fox.position.z, 0.4);
+            }
+        }
         
         switch (data.state) {
             case 'prowling':
@@ -219,8 +261,29 @@ export class AnimalBehaviors {
         }
     }
 
-    static updateBear(bear, deltaTime, getTerrainHeight) {
+    static updateBear(bear, deltaTime, getTerrainHeight, terrain, waterEffects) {
         const data = bear.userData;
+        
+        // Bears enjoy water for fishing
+        const lakeInfo = terrain ? terrain.isInLake(bear.position.x, bear.position.z) : { inLake: false };
+        if (lakeInfo.inLake && waterEffects) {
+            // Create ripples when bear is fishing
+            if (data.state !== 'fishing') {
+                data.state = 'fishing';
+                waterEffects.createSplash(bear.position.x, lakeInfo.waterLevel, bear.position.z, 1.2);
+            }
+            
+            // Periodic splashes while fishing
+            if (Math.random() < 0.02) {
+                waterEffects.createRipple(bear.position.x, lakeInfo.waterLevel, bear.position.z, 0.8);
+            }
+            
+            // Slow movement in water
+            data.speed = 0.03;
+        } else if (data.state === 'fishing') {
+            data.state = 'foraging';
+            data.speed = 0.06;
+        }
         
         switch (data.state) {
             case 'foraging':
@@ -262,8 +325,22 @@ export class AnimalBehaviors {
         }
     }
 
-    static updateWolf(wolf, deltaTime, animals, getTerrainHeight) {
+    static updateWolf(wolf, deltaTime, animals, getTerrainHeight, terrain, waterEffects) {
         const data = wolf.userData;
+        
+        // Wolves can swim but prefer to avoid water
+        const lakeInfo = terrain ? terrain.isInLake(wolf.position.x, wolf.position.z) : { inLake: false };
+        if (lakeInfo.inLake) {
+            // Turn away from water unless hunting
+            if (data.state !== 'hunting') {
+                data.direction += Math.PI / 2;
+                data.speed = 0.08;
+            }
+            
+            if (waterEffects && Math.random() < 0.03) {
+                waterEffects.createRipple(wolf.position.x, lakeInfo.waterLevel, wolf.position.z, 0.6);
+            }
+        }
         
         const packLeaders = animals.filter(a => 
             a.userData.type === 'wolf' && 
@@ -337,25 +414,25 @@ export class AnimalBehaviors {
         wolf.position.y = getTerrainHeight(wolf.position.x, wolf.position.z) + 1.4;
     }
 
-    static updateAll(animals, deltaTime, getTerrainHeight, terrainSize) {
+    static updateAll(animals, deltaTime, getTerrainHeight, terrainSize, terrain = null, waterEffects = null) {
         animals.forEach(animal => {
             const data = animal.userData;
             
             switch (data.type) {
                 case 'deer':
-                    this.updateDeer(animal, deltaTime, animals, getTerrainHeight);
+                    this.updateDeer(animal, deltaTime, animals, getTerrainHeight, terrain, waterEffects);
                     break;
                 case 'rabbit':
-                    this.updateRabbit(animal, deltaTime, animals, getTerrainHeight);
+                    this.updateRabbit(animal, deltaTime, animals, getTerrainHeight, terrain, waterEffects);
                     break;
                 case 'fox':
-                    this.updateFox(animal, deltaTime, animals, getTerrainHeight);
+                    this.updateFox(animal, deltaTime, animals, getTerrainHeight, terrain, waterEffects);
                     break;
                 case 'bear':
-                    this.updateBear(animal, deltaTime, getTerrainHeight);
+                    this.updateBear(animal, deltaTime, getTerrainHeight, terrain, waterEffects);
                     break;
                 case 'wolf':
-                    this.updateWolf(animal, deltaTime, animals, getTerrainHeight);
+                    this.updateWolf(animal, deltaTime, animals, getTerrainHeight, terrain, waterEffects);
                     break;
             }
             

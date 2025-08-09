@@ -29,7 +29,7 @@ export class Environment {
     }
 
     setupFog() {
-        this.scene.fog = new THREE.Fog(0x87CEEB, 10, 200);
+        this.scene.fog = new THREE.Fog(0x87CEEB, 10, 260);
     }
 
     createTree(x, z, terrainHeight) {
@@ -161,14 +161,17 @@ export class Environment {
         
         let skyColor;
         if (this.timeOfDay < 6 || this.timeOfDay > 18) {
-            skyColor = new THREE.Color(0x0a0a2a);
-            this.sunLight.intensity = 0.1;
-            this.ambientLight.intensity = 0.1;
+            // Night: slightly brighter deep blue for visibility
+            skyColor = new THREE.Color(0x162a56);
+            this.sunLight.intensity = 0.2;
+            this.ambientLight.intensity = 0.35;
         } else if (this.timeOfDay < 8 || this.timeOfDay > 16) {
-            skyColor = new THREE.Color(0xff6b35);
-            this.sunLight.intensity = 0.6;
-            this.ambientLight.intensity = 0.3;
+            // Dawn/Dusk: remove orange tint; use cool twilight blue
+            skyColor = new THREE.Color(0x6b8ecf);
+            this.sunLight.intensity = 0.7;
+            this.ambientLight.intensity = 0.4;
         } else {
+            // Day
             skyColor = new THREE.Color(0x87CEEB);
             this.sunLight.intensity = 1;
             this.ambientLight.intensity = 0.5;
